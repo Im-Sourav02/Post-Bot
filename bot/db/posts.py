@@ -87,6 +87,17 @@ async def list_for_channel(channel_id: int, flt: str, page: int, per_page: int) 
     return docs[:per_page], len(docs) > per_page
 
 
+async def list_recent_active(limit: int = 50) -> list[dict]:
+    """Return recent scheduled or sent posts with media, newest first, for inline queries."""
+    cursor = (
+        _col()
+        .find({"status": {"$in": [SENT, SCHEDULED]}, "file_id": {"$ne": None}})
+        .sort("created_at", -1)
+        .limit(limit)
+    )
+    return await cursor.to_list(None)
+
+
 async def claim_due_send(now: datetime) -> dict | None:
     return await _col().find_one_and_update(
         {"status": SCHEDULED, "send_at": {"$lte": now}},

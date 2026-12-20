@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 
 from pyrogram import Client
+from pyrogram.enums import ButtonStyle
 from pyrogram.types import CallbackQuery, Message
 
 from bot import config
@@ -11,25 +12,25 @@ from bot.handlers.start import show_menu
 from bot.keyboards import btn, channel_grid, markup, nav, only_nav
 from bot.keyboards.posts import actions, post_markup
 from bot.services import media, poster, ui
-from bot.services.formatting import caption_overflow, esc, message_html, normalize_url, too_long_text
+from bot.services.formatting import caption_overflow, esc, message_html, normalize_url, sc, sc_html, too_long_text
 from bot.services.screens import date_prompt, post_sent
 from bot.services.timeutil import fmt, now_local_str, now_utc, parse_local
 
-NO_CHANNELS = "📭 No channels yet.\nThe owner can add one with /addchannel."
-PICK_TEXT = "📢 <b>Select the channel you want to make the post for:</b>"
-MEDIA_TEXT = (
+NO_CHANNELS = sc_html("📭 No channels yet.\nThe owner can add one with /addchannel.")
+PICK_TEXT = sc_html("📢 <b>Select the channel you want to make the post for:</b>")
+MEDIA_TEXT = sc_html(
     "📢 <b>{title}</b>\n\n"
     "Send the post message or media.\n"
     "Allowed media: photos, videos, albums, files, stickers, GIFs, audio, voice messages, round videos.\n\n"
     "💡 To attach a media under the post send it here."
 )
-CAPTION_TEXT = "Send the caption of the media. Press 'Attach media' if you want to view the media under the caption."
-LINK_TEXT = (
+CAPTION_TEXT = sc("Send the caption of the media. Press 'Attach media' if you want to view the media under the caption.")
+LINK_TEXT = sc_html(
     "🔗 <b>Send the Download link for the post.</b>\n\n"
     "Example: <code>https://t.me/SomeBot?start=abc</code>"
 )
-BAD_LINK = "❌ That doesn't look like a valid link. It must be a URL such as <code>https://t.me/SomeBot?start=abc</code>.\n\n"
-GONE = ("ℹ️ This post was already sent, scheduled or cancelled.", True)
+BAD_LINK = sc_html("❌ That doesn't look like a valid link. It must be a URL such as <code>https://t.me/SomeBot?start=abc</code>.\n\n")
+GONE = (sc("ℹ️ This post was already sent, scheduled or cancelled."), True)
 
 
 async def show_picker(client: Client, chat_id: int, page: int = 0, cq_msg: Message | None = None) -> None:
@@ -58,7 +59,7 @@ async def _ask_media(client, uid, channel, token=None, *, cq_msg=None, previous=
 
 def _caption_kb(token: str):
     return markup([
-        [btn("🖼 Attach media", "npa", token), btn("❌ NO", "npx", token)],
+        [btn("🖼 Attach media", "npa", token), btn("❌ NO", "npx", token, style=ButtonStyle.DANGER)],
         nav(f"npb:{token}:m"),
     ])
 
@@ -79,7 +80,7 @@ async def _show_preview(client, uid, post, *, cq_msg=None, previous=None):
     channel = await poster.channel_for(post)
     t = post["token"]
     kb = post_markup(channel, post.get("download_url"), extra_rows=[
-        [btn("✅ Send Now", "nsn", t), btn("🕒 Schedule Sending", "nss", t)],
+        [btn("✅ Send Now", "nsn", t, style=ButtonStyle.SUCCESS), btn("🕒 Schedule Sending", "nss", t)],
         nav(f"npb:{t}:l"),
     ])
     await ui.strip_markup(client, uid, previous)
@@ -120,7 +121,7 @@ async def _accept_media(client, msg: Message, data: dict) -> None:
         chat = data.get("chat") or (post or {}).get("channel_id")
         if not await channels.get(chat):
             await states.clear(uid)
-            await msg.reply("📢 This channel was removed from the bot.")
+            await msg.reply(sc("📢 This channel was removed from the bot."))
             return
         post = await posts.create(chat, uid, media_type=media_type, file_id=file_id)
     await _delete_silently(msg)
@@ -134,7 +135,7 @@ async def _accept_media(client, msg: Message, data: dict) -> None:
 async def channel_cb(client: Client, cq: CallbackQuery, args: list[str]):
     channel = await channels.get(int(args[0]))
     if not channel:
-        return "📢 This channel no longer exists.", True
+        return sc("📢 This channel no longer exists."), True
     await _ask_media(client, cq.from_user.id, channel, cq_msg=cq.message)
 
 
@@ -156,7 +157,7 @@ async def caption_step(client: Client, msg: Message, state: dict) -> None:
         return
     caption_html = message_html(msg).strip()
     if not caption_html:
-        await _ask_caption(client, msg.from_user.id, post, "✍️ Please send the caption as text.",
+        await _ask_caption(client, msg.from_user.id, post, sc("✍️ Please send the caption as text."),
                            previous=data.get("msg"))
         return
     await _accept_caption(client, msg.from_user.id, post, caption_html, data.get("msg"))
@@ -217,7 +218,7 @@ async def attach_cb(client: Client, cq: CallbackQuery, args: list[str]):
 async def cancel_cb(client: Client, cq: CallbackQuery, args: list[str]):
     await posts.delete_draft(args[0])
     await show_menu(client, cq.from_user, cq.message.chat.id, cq_msg=cq.message)
-    return "❌ Post cancelled."
+    return sc("❌ Post cancelled.")
 
 
 @callback("nsn")
@@ -228,7 +229,7 @@ async def send_now_cb(client: Client, cq: CallbackQuery, args: list[str]):
     channel = await channels.get(post["channel_id"])
     bot = client.me.username
     await ui.show(client, cq.message.chat.id, post_sent(post, channel, bot), actions(post, bot), cq_msg=cq.message)
-    return "✅ Post sent!"
+    return sc("✅ Post sent!")
 
 
 @callback("nss")
@@ -249,18 +250,21 @@ async def schedule_step(client: Client, msg: Message, state: dict) -> None:
     when = parse_local(msg.text or "")
     error = None
     if when is None:
-        error = "❌ Invalid format. Use <code>DD/MM/YYYY HH:MM</code>, e.g. <code>25/12/2026 18:30</code>.\n\n"
+        error = sc_html("❌ Invalid format. Use <code>DD/MM/YYYY HH:MM</code>, e.g. <code>25/12/2026 18:30</code>.\n\n")
     elif when <= now_utc():
-        error = "❌ That time is in the past. Please send a future date and time.\n\n"
+        error = sc("❌ That time is in the past. Please send a future date and time.\n\n")
     if error:
         m = await ui.respond(client, uid, error + date_prompt("to send the post", now_local_str()),
                              only_nav(f"npb:{token}:p"), previous=data.get("msg"))
         await states.set(uid, "np_sched", {"token": token, "msg": m.id})
         return
     await states.clear(uid)
-    text = (f"🗓 Schedule this post for <b>{fmt(when)}</b> ({esc(config.TIMEZONE)})?\n\n"
-            "Press ✅ Confirm to schedule it.")
-    kb = markup([[btn("✅ Confirm", "nsk", token, int(when.timestamp()))], nav(f"nss:{token}")])
+    text = (
+        sc_html(f"🗓 Schedule this post for <b>{fmt(when)}</b> (")
+        + f"{esc(config.TIMEZONE)}"
+        + sc_html(")?\n\nPress ✅ Confirm to schedule it.")
+    )
+    kb = markup([[btn("✅ Confirm", "nsk", token, int(when.timestamp()), style=ButtonStyle.SUCCESS)], nav(f"nss:{token}")])
     await ui.respond(client, uid, text, kb, previous=data.get("msg"))
 
 
@@ -272,7 +276,7 @@ async def schedule_confirm_cb(client: Client, cq: CallbackQuery, args: list[str]
     if not post:
         return GONE
     if when <= now_utc():
-        return "⌛ That time has already passed. Press Back and choose a new time.", True
+        return sc("⌛ That time has already passed. Press Back and choose a new time."), True
     channel = await poster.channel_for(post)
     if caption_overflow(post.get("caption_html"), channel.get("signature")):
         await ui.show(client, cq.message.chat.id, too_long_text(post.get("caption_html"), channel.get("signature")),
@@ -283,4 +287,4 @@ async def schedule_confirm_cb(client: Client, cq: CallbackQuery, args: list[str]
         return GONE
     bot = client.me.username
     await ui.show(client, cq.message.chat.id, post_sent(post, channel, bot), actions(post, bot), cq_msg=cq.message)
-    return "🗓 Post scheduled!"
+    return sc("🗓 Post scheduled!")

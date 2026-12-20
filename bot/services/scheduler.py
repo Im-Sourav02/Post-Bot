@@ -9,7 +9,7 @@ from bot import config
 from bot.db import channels, posts
 from bot.keyboards.posts import actions
 from bot.services.errors import friendly
-from bot.services.formatting import esc
+from bot.services.formatting import esc, sc, sc_html
 from bot.services.poster import PostError, delete_live, publish
 from bot.services.screens import post_sent
 from bot.services.timeutil import fmt, now_utc
@@ -67,8 +67,11 @@ async def _send(client: Client, post: dict) -> bool:
         reason = e.text if isinstance(e, PostError) else friendly(e)
         log.warning("Scheduled post %s failed: %s", token, getattr(e, "ID", type(e).__name__))
         await posts.update(token, status=posts.CANCELLED, last_error=reason)
-        await _notify(client, post["created_by"],
-                      f"❌ <b>A scheduled post could not be sent</b> ({fmt(post.get('send_at'))}).\n\n{reason}")
+        await _notify(
+            client,
+            post["created_by"],
+            sc_html("❌ <b>A scheduled post could not be sent</b>") + f" ({fmt(post.get('send_at'))}).\n\n{reason}",
+        )
         return True
     log.info("Scheduled post %s sent", token)
     channel = await channels.get(sent["channel_id"])
@@ -90,9 +93,12 @@ async def _delete(client: Client, post: dict) -> bool:
         log.warning("Scheduled deletion of %s failed: %s", token, getattr(e, "ID", type(e).__name__))
         await posts.update(token, status=posts.SENT, delete_at=None, last_error=reason)
         channel = await channels.get(post["channel_id"])
-        title = esc(channel["title"]) if channel else "a removed channel"
-        await _notify(client, post["created_by"],
-                      f"⚠️ <b>Scheduled deletion failed</b> for a post in 📢 {title}.\n\n{reason}")
+        title = esc(channel["title"]) if channel else sc("a removed channel")
+        await _notify(
+            client,
+            post["created_by"],
+            sc_html("⚠️ <b>Scheduled deletion failed</b> for a post in 📢 ") + f"{title}.\n\n{reason}",
+        )
         return True
     await posts.update(token, status=posts.DELETED, deleted_at=now_utc())
     log.info("Post %s deleted on schedule", token)

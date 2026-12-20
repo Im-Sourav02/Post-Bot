@@ -153,10 +153,62 @@ def caption_overflow(caption_html: str | None, signature_html: str | None) -> in
 def too_long_text(caption_html: str | None, signature_html: str | None) -> str:
     total = tg_len(compose_caption(caption_html, signature_html))
     over = total - config.CAPTION_LIMIT
-    return (
+    return sc_html(
         f"⚠️ The caption is too long: <b>{total}/{config.CAPTION_LIMIT}</b> characters "
         f"(including the channel signature).\nPlease cut <b>{over}</b> characters and send it again."
     )
+
+
+_SANS_BOLD_TABLE = str.maketrans(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+    "𝗔𝗕𝗖𝗗𝗘𝗙𝗚𝗛𝗜𝗝𝗞𝗟𝗠𝗡𝗢𝗣𝗤𝗥𝗦𝗧𝗨𝗩𝗪𝗫𝗬𝗭𝗮𝗯𝗰𝗱𝗲𝗳𝗴𝗵𝗶𝗷𝗸𝗹𝗺𝗻𝗼𝗽𝗾𝗿𝘀𝘁𝘂𝘃𝘄𝘅𝘆𝘇𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵",
+)
+
+_SMALL_CAPS_LOWER = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ"
+_SMALL_CAPS_TABLE = str.maketrans(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    _SMALL_CAPS_LOWER * 2,
+)
+
+# Preserve code/pre blocks, HTML tags, entities, URLs, bot slash commands, @mentions, and {placeholders}.
+_SC_PRESERVE_RE = re.compile(
+    r"<code\b[^>]*>.*?</code>"
+    r"|<pre\b[^>]*>.*?</pre>"
+    r"|<[^>]+>"
+    r"|&[a-zA-Z0-9#]+;"
+    r"|(?:https?://|tg://|(?<![\w/])t\.me/)[^\s<]+"
+    r"|(?<![\w/])/[a-zA-Z][a-zA-Z0-9_]*"
+    r"|(?<![\w])@[A-Za-z][A-Za-z0-9_]{2,}"
+    r"|\{[a-zA-Z_][a-zA-Z0-9_]*\}",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+def to_sans_bold(text: str) -> str:
+    """Convert ASCII letters and digits to Mathematical Sans-Serif Bold for bot buttons."""
+    return text.translate(_SANS_BOLD_TABLE)
+
+
+def to_small_caps(text: str) -> str:
+    """Convert plain ASCII letters to Unicode small caps."""
+    return text.translate(_SMALL_CAPS_TABLE)
+
+
+def sc_html(text: str) -> str:
+    """Convert bot message text (HTML) to small caps while preserving tags, URLs, commands, @mentions, and code."""
+    out: list[str] = []
+    pos = 0
+    for m in _SC_PRESERVE_RE.finditer(text):
+        if m.start() > pos:
+            out.append(to_small_caps(text[pos:m.start()]))
+        out.append(m.group(0))
+        pos = m.end()
+    if pos < len(text):
+        out.append(to_small_caps(text[pos:]))
+    return "".join(out)
+
+
+sc = sc_html
 
 
 def normalize_url(text: str | None) -> str | None:

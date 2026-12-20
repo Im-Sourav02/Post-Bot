@@ -46,6 +46,7 @@ async def ensure_indexes() -> None:
     db = get_db()
     await db.posts.create_index([("status", ASCENDING), ("send_at", ASCENDING)])
     await db.posts.create_index([("status", ASCENDING), ("delete_at", ASCENDING)])
+    await db.posts.create_index([("status", ASCENDING), ("created_at", DESCENDING)])
     await db.posts.create_index("token", unique=True)
     await db.posts.create_index([("channel_id", ASCENDING), ("status", ASCENDING), ("created_at", DESCENDING)])
     await db.admins.create_index("user_id", unique=True)

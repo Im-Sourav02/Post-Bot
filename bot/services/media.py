@@ -9,6 +9,8 @@ from pyrogram.types import (
     Message,
 )
 
+from bot.services.formatting import sc_html
+
 SUPPORTED = ("photo", "video", "animation", "document", "audio", "voice")
 LABELS = {
     "photo": "Photo",
@@ -19,26 +21,26 @@ LABELS = {
     "voice": "Voice",
 }
 
-ALBUM_TEXT = (
+ALBUM_TEXT = sc_html(
     "📚 <b>Albums can't be used for this post format.</b>\n"
     "Telegram doesn't allow inline buttons on albums, so the Premium/Backup/Download buttons "
     "couldn't be attached. Please send a <b>single</b> photo, video, GIF, file, audio or voice message."
 )
-STICKER_TEXT = (
+STICKER_TEXT = sc_html(
     "🎭 <b>Stickers can't be used for this post format.</b>\n"
     "Telegram doesn't allow captions on stickers, so the caption couldn't be attached. "
     "Please send a photo, video, GIF, file, audio or voice message instead."
 )
-ROUND_TEXT = (
+ROUND_TEXT = sc_html(
     "⏺ <b>Round videos can't be used for this post format.</b>\n"
     "Telegram doesn't allow captions on round video messages, so the caption couldn't be attached. "
     "Please send it as a normal video instead."
 )
-NEED_MEDIA_TEXT = (
+NEED_MEDIA_TEXT = sc_html(
     "🖼 <b>This post format needs a media.</b>\n"
     "Please send a photo, video, GIF, file, audio or voice message (you can include the caption with it)."
 )
-OTHER_TEXT = (
+OTHER_TEXT = sc_html(
     "⚠️ This type of message isn't supported.\n"
     "Please send a photo, video, GIF, file, audio or voice message."
 )

@@ -30,6 +30,7 @@ It supports immediate and scheduled sending, scheduled deletion, live editing of
      help - Show help
      ```
    - `/setjoingroups` → **Disable** (the bot is meant for private chats and channels only).
+   - `/setinline` → **Enable** (required for inline **Share / Repost** buttons and `@bot` inline search).
    - `/setdescription`, `/setuserpic` as you like.
 
 ## 2. Get API_ID and API_HASH

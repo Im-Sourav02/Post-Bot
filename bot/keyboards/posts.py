@@ -1,7 +1,7 @@
+from pyrogram.enums import ButtonStyle
 from pyrogram.types import InlineKeyboardMarkup
 
-from bot.keyboards import btn, markup, nav, url_btn, url_btn_danger, url_btn_primary
-from bot.services.links import message_link, share_link, telegram_share_url
+from bot.keyboards import btn, inline_btn, markup, nav, url_btn_danger, url_btn_primary
 from bot.services.media import LABELS
 
 
@@ -25,15 +25,22 @@ def post_markup(channel: dict, download_url: str | None, extra_rows=()) -> Inlin
     return markup(rows) if rows else None
 
 
-def actions(post: dict, bot_username: str) -> InlineKeyboardMarkup:
+def _share_inline_button(post: dict, label: str = "📤 Share / Repost"):
+    t = post["token"]
+    if post.get("file_id") and post.get("status") != "draft":
+        return inline_btn(label, query=t)
+    return btn(label, "al", "ns")
+
+
+def actions(post: dict, bot_username: str = "") -> InlineKeyboardMarkup:
     """Buttons under 'Post sent to channel!' and the shared-post screen."""
     t = post["token"]
     chat = post["channel_id"]
     return markup([
-        [url_btn("📤 Share", telegram_share_url(share_link(bot_username, t)))],
-        [btn("🔀 Resend post", "rs", "ra", t, 0)],
+        [_share_inline_button(post)],
+        [btn("🔀 Resend to Channel", "rs", "ra", t, 0)],
         [btn("🔁 Resend identical post", "rs", "ia", t, 0)],
-        [btn("✈️ New post in channel", "npc", chat)],
+        [btn("✈️ New post in channel", "npc", chat, style=ButtonStyle.SUCCESS)],
         [btn("✏️ Edit post", "ed", t)],
         nav(f"ml:{chat}:a:0"),
     ])
@@ -42,19 +49,17 @@ def actions(post: dict, bot_username: str) -> InlineKeyboardMarkup:
 def edit_panel(post: dict, channel: dict | None) -> InlineKeyboardMarkup:
     t = post["token"]
     label = LABELS.get(post.get("media_type"), "Media")
-    link = message_link(channel, post.get("message_id")) if post.get("status") == "sent" else None
-    share = url_btn("🔁 Share", telegram_share_url(link)) if link else btn("🔁 Share", "al", "ns")
     rows = [
         [btn(f"🖼 {label}", "em", t), btn("👀 See", "sv", t, "m")],
         [btn("🔤 Caption", "ec", t), btn("👀 See", "sv", t, "c")],
         [btn("⌨️ Buttons", "eb", t), btn("👀 See", "sv", t, "b")],
-        [btn("🗑 Schedule deletion", "sd", t)],
+        [btn("🗑 Schedule deletion", "sd", t, style=ButtonStyle.DANGER)],
     ]
     if post.get("status") == "scheduled":
-        rows.append([btn("📤 Send Now", "sn", t)])
+        rows.append([btn("📤 Send Now", "sn", t, style=ButtonStyle.SUCCESS)])
     rows += [
-        [btn("🔀 Resend post", "rs", "re", t, 0)],
-        [share],
+        [btn("🔀 Resend to Channel", "rs", "re", t, 0)],
+        [_share_inline_button(post)],
         nav(f"ml:{post['channel_id']}:a:0"),
     ]
     return markup(rows)

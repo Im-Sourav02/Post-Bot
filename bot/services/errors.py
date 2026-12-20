@@ -1,6 +1,8 @@
 """Turn Telegram API errors into short, friendly messages for admins."""
 from pyrogram.errors import FloodWait, RPCError
 
+from bot.services.formatting import sc
+
 NO_ACCESS = {
     "CHANNEL_PRIVATE", "CHANNEL_INVALID", "CHAT_WRITE_FORBIDDEN", "PEER_ID_INVALID",
     "USER_NOT_PARTICIPANT", "CHAT_FORBIDDEN", "CHAT_ID_INVALID", "USER_BANNED_IN_CHANNEL",
@@ -33,26 +35,26 @@ def is_file_ref_expired(e: BaseException) -> bool:
 
 def friendly(e: BaseException) -> str:
     if isinstance(e, FloodWait):
-        return f"⏳ Telegram is rate-limiting the bot. Please try again in {e.value} seconds."
+        return sc(f"⏳ Telegram is rate-limiting the bot. Please try again in {e.value} seconds.")
     eid = error_id(e)
     if eid in NO_ACCESS:
-        return ("🚫 I can't access that channel anymore. "
-                "Make sure the bot is still a member and an admin of the channel.")
+        return sc("🚫 I can't access that channel anymore. "
+                  "Make sure the bot is still a member and an admin of the channel.")
     if eid in NO_RIGHTS:
-        return ("🚫 I'm missing admin rights in that channel. "
-                "Give the bot permission to post, edit and delete messages.")
+        return sc("🚫 I'm missing admin rights in that channel. "
+                  "Give the bot permission to post, edit and delete messages.")
     if eid in MESSAGE_GONE:
-        return "🗑 That message no longer exists in the channel (it was probably deleted)."
+        return sc("🗑 That message no longer exists in the channel (it was probably deleted).")
     if eid == "MESSAGE_EDIT_TIME_EXPIRED":
-        return "⌛ Telegram no longer allows editing this message."
+        return sc("⌛ Telegram no longer allows editing this message.")
     if eid == "MEDIA_CAPTION_TOO_LONG":
-        return "⚠️ The caption is too long for Telegram (max 1024 characters)."
+        return sc("⚠️ The caption is too long for Telegram (max 1024 characters).")
     if eid in ("BUTTON_URL_INVALID", "BUTTON_TYPE_INVALID"):
-        return "🔗 One of the button links was rejected by Telegram. Check the Download/Premium/Backup links."
+        return sc("🔗 One of the button links was rejected by Telegram. Check the Download/Premium/Backup links.")
     if eid in BAD_MEDIA:
-        return "🖼 Telegram couldn't use this media file. Please send the media again."
+        return sc("🖼 Telegram couldn't use this media file. Please send the media again.")
     if eid == "MESSAGE_NOT_MODIFIED":
-        return "ℹ️ Nothing changed."
+        return sc("ℹ️ Nothing changed.")
     if isinstance(e, RPCError):
-        return f"⚠️ Telegram error: {eid or type(e).__name__}"
-    return "⚠️ Something went wrong while talking to Telegram. Please try again."
+        return sc("⚠️ Telegram error: ") + (eid or type(e).__name__)
+    return sc("⚠️ Something went wrong while talking to Telegram. Please try again.")

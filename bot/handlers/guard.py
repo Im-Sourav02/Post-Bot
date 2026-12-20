@@ -1,12 +1,13 @@
 """Runs before every other handler: anyone who isn't the owner or an admin gets one short reply."""
 from pyrogram import Client, filters
 from pyrogram.errors import RPCError
-from pyrogram.types import CallbackQuery, Message
+from pyrogram.types import CallbackQuery, InlineQuery, Message
 
 from bot.handlers.router import first_of_album as _first_of_album
 from bot.services.auth import is_authorized
+from bot.services.formatting import sc
 
-DENIED = "⛔ You are not authorized to use this bot."
+DENIED = sc("⛔ You are not authorized to use this bot.")
 
 
 async def _unauthorized(_, __, update) -> bool:
@@ -32,3 +33,11 @@ async def deny_callback(client: Client, cq: CallbackQuery) -> None:
     except RPCError:
         pass
     cq.stop_propagation()
+
+
+async def deny_inline(client: Client, iq: InlineQuery) -> None:
+    try:
+        await iq.answer([], cache_time=0, is_personal=True)
+    except RPCError:
+        pass
+    iq.stop_propagation()

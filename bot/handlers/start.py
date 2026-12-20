@@ -9,13 +9,13 @@ from bot.keyboards import main_menu
 from bot.keyboards.posts import actions, post_markup
 from bot.services import media, ui
 from bot.services.auth import is_owner
-from bot.services.formatting import esc
+from bot.services.formatting import esc, sc, sc_html
 from bot.services.poster import full_caption
 from bot.services.screens import WELCOME, post_sent, status_line
 
 _banner: dict[str, str] = {}
 
-HELP = (
+HELP = sc_html(
     "<b>Infinix Syndicate Post Bot</b>\n\n"
     "/start – main menu\n"
     "/newpost – create a new post\n"
@@ -23,7 +23,7 @@ HELP = (
     "/settings – channel signature, links and forwarding\n"
     "/cancel – stop the current step"
 )
-OWNER_HELP = (
+OWNER_HELP = sc_html(
     "\n\n<b>Owner commands</b>\n"
     "/addadmin &lt;user_id&gt; – add an admin (or reply to their message)\n"
     "/dltadmin &lt;user_id&gt; – remove an admin (or reply to their message)\n"
@@ -69,15 +69,15 @@ async def start_cmd(client: Client, msg: Message) -> None:
 async def _shared_post(client: Client, msg: Message, token: str) -> None:
     post = await posts.get(token) if token else None
     if not post or post["status"] == posts.DRAFT:
-        await msg.reply("❌ This share link is invalid or the post no longer exists.", reply_markup=main_menu())
+        await msg.reply(sc("❌ This share link is invalid or the post no longer exists."), reply_markup=main_menu())
         return
     channel = await channels.get(post["channel_id"])
     bot = client.me.username
     if channel and post.get("file_id"):
         await media.send(client, msg.chat.id, post["media_type"], post["file_id"],
                          full_caption(post, channel), post_markup(channel, post.get("download_url")))
-    title = esc(channel["title"]) if channel else "removed channel"
-    header = f"📨 <b>Shared post</b>\n📢 {title}\n📌 {status_line(post)}"
+    title = esc(channel["title"]) if channel else sc("removed channel")
+    header = sc_html("📨 <b>Shared post</b>\n📢 ") + f"{title}\n📌 {status_line(post)}"
     await ui.show(client, msg.chat.id, post_sent(post, channel, bot, header=header), actions(post, bot))
 
 
@@ -87,7 +87,7 @@ async def help_cmd(client: Client, msg: Message) -> None:
 
 async def cancel_cmd(client: Client, msg: Message) -> None:
     await states.clear(msg.from_user.id)
-    await msg.reply("✅ Cancelled.")
+    await msg.reply(sc("✅ Cancelled."))
     await show_menu(client, msg.from_user, msg.chat.id)
 
 

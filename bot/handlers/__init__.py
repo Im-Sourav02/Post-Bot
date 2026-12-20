@@ -1,8 +1,8 @@
 from pyrogram import Client, filters
-from pyrogram.handlers import CallbackQueryHandler, MessageHandler
+from pyrogram.handlers import CallbackQueryHandler, InlineQueryHandler, MessageHandler
 
 from bot import config
-from bot.handlers import guard, myposts, newpost, owner, resend, router, settings, start  # noqa: F401 (registers callbacks)
+from bot.handlers import guard, inline, myposts, newpost, owner, resend, router, settings, start  # noqa: F401 (registers callbacks)
 
 OWNER_COMMANDS = {
     "addadmin": owner.addadmin_cmd,
@@ -27,6 +27,7 @@ def register(app: Client) -> None:
     # Group -1 runs first and stops propagation for anyone who isn't the owner or an admin.
     app.add_handler(MessageHandler(guard.deny_message, private & guard.unauthorized), group=-1)
     app.add_handler(CallbackQueryHandler(guard.deny_callback, guard.unauthorized), group=-1)
+    app.add_handler(InlineQueryHandler(guard.deny_inline, guard.unauthorized), group=-1)
 
     # Within a group only the first matching handler runs, so order matters.
     owner_only = filters.user(config.OWNER_ID)
@@ -37,4 +38,5 @@ def register(app: Client) -> None:
         app.add_handler(MessageHandler(fn, filters.command(name) & private))
 
     app.add_handler(CallbackQueryHandler(router.on_callback))
+    app.add_handler(InlineQueryHandler(inline.on_inline_query))
     app.add_handler(MessageHandler(router.on_message, private))

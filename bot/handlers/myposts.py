@@ -1,5 +1,6 @@
 """Flow 2: My Posts — list per channel, delete/cancel, and the edit panel that updates the live post."""
 from pyrogram import Client
+from pyrogram.enums import ButtonStyle
 from pyrogram.errors import FloodWait, RPCError
 from pyrogram.types import CallbackQuery, Message
 
@@ -11,17 +12,17 @@ from bot.keyboards import posts as post_kb
 from bot.keyboards.posts import actions
 from bot.services import media, poster, screens, ui
 from bot.services.errors import friendly
-from bot.services.formatting import caption_overflow, esc, message_html, normalize_url, snippet, too_long_text
+from bot.services.formatting import caption_overflow, esc, message_html, normalize_url, sc, sc_html, snippet, too_long_text
 from bot.services.timeutil import fmt, now_local_str, now_utc, parse_local
 
-PICK_TEXT = "📢 <b>Select the channel whose posts you want to edit:</b>"
-FILTER_NAMES = {"a": "All posts", "s": "Scheduled posts", "t": "Sent posts"}
+PICK_TEXT = sc_html("📢 <b>Select the channel whose posts you want to edit:</b>")
+FILTER_NAMES = {"a": sc("All posts"), "s": sc("Scheduled posts"), "t": sc("Sent posts")}
 NOT_EDITABLE = {
-    posts.DELETED: "🗑 This post was deleted, so it can't be edited.",
-    posts.CANCELLED: "❌ This post was cancelled, so it can't be edited.",
-    posts.SENDING: "⏳ This post is being sent right now. Try again in a moment.",
-    posts.DELETING: "⏳ This post is being deleted right now.",
-    posts.DRAFT: "📝 This post hasn't been finished yet.",
+    posts.DELETED: sc("🗑 This post was deleted, so it can't be edited."),
+    posts.CANCELLED: sc("❌ This post was cancelled, so it can't be edited."),
+    posts.SENDING: sc("⏳ This post is being sent right now. Try again in a moment."),
+    posts.DELETING: sc("⏳ This post is being deleted right now."),
+    posts.DRAFT: sc("📝 This post hasn't been finished yet."),
 }
 
 
@@ -30,7 +31,7 @@ NOT_EDITABLE = {
 async def show_picker(client: Client, chat_id: int, page: int = 0, cq_msg: Message | None = None) -> None:
     chs = await channels.list_all()
     if not chs:
-        await ui.show(client, chat_id, "📭 No channels yet.\nThe owner can add one with /addchannel.",
+        await ui.show(client, chat_id, sc_html("📭 No channels yet.\nThe owner can add one with /addchannel."),
                       only_nav("menu"), cq_msg=cq_msg)
         return
     await ui.show(client, chat_id, PICK_TEXT, channel_grid(chs, page, "ml", "mp", "menu"), cq_msg=cq_msg)
@@ -49,24 +50,24 @@ async def pick_cb(client: Client, cq: CallbackQuery, args: list[str]):
 async def _show_list(client: Client, cq: CallbackQuery, chat: int, flt: str, page: int):
     channel = await channels.get(chat)
     if not channel:
-        return "📢 This channel no longer exists.", True
+        return sc("📢 This channel no longer exists."), True
     flt = flt if flt in FILTER_NAMES else "a"
     docs, more = await posts.list_for_channel(chat, flt, page, config.POSTS_PER_PAGE)
     if not docs and page > 0:
         return await _show_list(client, cq, chat, flt, page - 1)
 
     lines = [
-        "📩 <b>Select the post you want to edit</b>",
-        "<i>If you delete a scheduled post from here that has not yet been sent, it will not be sent.</i>",
+        sc_html("📩 <b>Select the post you want to edit</b>"),
+        sc_html("<i>If you delete a scheduled post from here that has not yet been sent, it will not be sent.</i>"),
         "",
-        f"📢 {esc(channel['title'])} • {FILTER_NAMES[flt]} • Page {page + 1}",
+        f"📢 {esc(channel['title'])} • {FILTER_NAMES[flt]} • " + sc(f"Page {page + 1}"),
         "",
     ]
     for i, p in enumerate(docs):
         when = f"🗓 {fmt(p.get('send_at'))}" if p["status"] == posts.SCHEDULED else f"📤 {fmt(p.get('sent_at'))}"
         lines.append(f"{NUMBERS[i]} {esc(snippet(p.get('caption_html')))}\n      <i>{when}</i>")
     if not docs:
-        lines.append("📭 No posts here yet.")
+        lines.append(sc("📭 No posts here yet."))
 
     def flt_btn(key: str, label: str):
         active = flt == key
@@ -75,15 +76,18 @@ async def _show_list(client: Client, cq: CallbackQuery, chat: int, flt: str, pag
     rows = [[flt_btn("s", "🗓 Scheduled posts"), flt_btn("t", "📤 Sent posts")]]
     pair = []
     for i, p in enumerate(docs):
-        pair += [btn(NUMBERS[i], "ed", p["token"]), btn("🗑", "dl", p["token"], flt, page)]
+        pair += [
+            btn(NUMBERS[i], "ed", p["token"]),
+            btn("🗑", "dl", p["token"], flt, page, style=ButtonStyle.DANGER),
+        ]
         if len(pair) == 4:
             rows.append(pair)
             pair = []
     if pair:
         rows.append(pair)
     rows.append([
-        btn("⬅️", "ml", chat, flt, page - 1) if page > 0 else btn("🚫", "noop"),
-        btn("➡️", "ml", chat, flt, page + 1) if more else btn("🚫", "noop"),
+        btn("⬅️", "ml", chat, flt, page - 1) if page > 0 else btn("🚫", "noop", style=ButtonStyle.DEFAULT),
+        btn("➡️", "ml", chat, flt, page + 1) if more else btn("🚫", "noop", style=ButtonStyle.DEFAULT),
     ])
     rows.append(nav("mp:0"))
     await ui.show(client, cq.message.chat.id, "\n".join(lines), markup(rows), cq_msg=cq.message)
@@ -103,15 +107,18 @@ async def delete_confirm_cb(client: Client, cq: CallbackQuery, args: list[str]):
     token, flt, page = args[0], args[1], int(args[2])
     post = await posts.get(token)
     if not post or post["status"] not in (posts.SCHEDULED, posts.SENT):
-        return "ℹ️ This post is already gone.", True
+        return sc("ℹ️ This post is already gone."), True
     channel = await channels.get(post["channel_id"])
-    title = esc(channel["title"]) if channel else "the channel"
+    title = esc(channel["title"]) if channel else sc("the channel")
     if post["status"] == posts.SCHEDULED:
-        effect = f"It is scheduled for {fmt(post.get('send_at'))} and <b>will not be sent</b>."
+        effect = sc_html(f"It is scheduled for {fmt(post.get('send_at'))} and <b>will not be sent</b>.")
     else:
-        effect = f"It will be <b>deleted from 📢 {title}</b>."
-    text = f"🗑 <b>Delete this post?</b>\n\n“{esc(snippet(post.get('caption_html'), 12, 80))}”\n\n{effect}"
-    kb = markup([[btn("✅ Yes, delete", "dly", token, flt, page)], nav(f"ml:{post['channel_id']}:{flt}:{page}")])
+        effect = sc_html("It will be <b>deleted from 📢 ") + f"{title}</b>."
+    text = sc_html("🗑 <b>Delete this post?</b>\n\n") + f"“{esc(snippet(post.get('caption_html'), 12, 80))}”\n\n{effect}"
+    kb = markup([
+        [btn("✅ Yes, delete", "dly", token, flt, page, style=ButtonStyle.DANGER)],
+        nav(f"ml:{post['channel_id']}:{flt}:{page}"),
+    ])
     await ui.show(client, cq.message.chat.id, text, kb, cq_msg=cq.message)
 
 
@@ -120,10 +127,10 @@ async def delete_cb(client: Client, cq: CallbackQuery, args: list[str]):
     token, flt, page = args[0], args[1], int(args[2])
     post = await posts.get(token)
     if not post:
-        return "ℹ️ This post is already gone.", True
-    toast = "ℹ️ This post is already gone."
+        return sc("ℹ️ This post is already gone."), True
+    toast = sc("ℹ️ This post is already gone.")
     if await posts.claim(token, posts.SCHEDULED, posts.CANCELLED):
-        toast = "🗑 Scheduled post cancelled. It will not be sent."
+        toast = sc("🗑 Scheduled post cancelled. It will not be sent.")
     elif claimed := await posts.claim(token, posts.SENT, posts.DELETING):
         try:
             await poster.delete_live(client, claimed)
@@ -131,7 +138,7 @@ async def delete_cb(client: Client, cq: CallbackQuery, args: list[str]):
             await posts.update(token, status=posts.SENT)
             return friendly(e), True
         await posts.update(token, status=posts.DELETED, deleted_at=now_utc())
-        toast = "🗑 Post deleted from the channel."
+        toast = sc("🗑 Post deleted from the channel.")
     await _show_list(client, cq, post["channel_id"], flt, page)
     return toast
 
@@ -148,7 +155,7 @@ async def show_panel(client: Client, uid: int, post: dict, note: str = "", *, cq
 async def _editable(token: str) -> tuple[dict | None, tuple | None]:
     post = await posts.get(token)
     if not post:
-        return None, ("❌ This post no longer exists.", True)
+        return None, (sc("❌ This post no longer exists."), True)
     if post["status"] in NOT_EDITABLE:
         return None, (NOT_EDITABLE[post["status"]], True)
     return post, None
@@ -158,7 +165,7 @@ async def _editable(token: str) -> tuple[dict | None, tuple | None]:
 async def edit_cb(client: Client, cq: CallbackQuery, args: list[str]):
     post = await posts.get(args[0])
     if not post:
-        return "❌ This post no longer exists.", True
+        return sc("❌ This post no longer exists."), True
     await show_panel(client, cq.from_user.id, post, cq_msg=cq.message)
 
 
@@ -173,7 +180,7 @@ async def send_now_cb(client: Client, cq: CallbackQuery, args: list[str]):
     bot = client.me.username
     await ui.show(client, cq.message.chat.id, screens.post_sent(post, channel, bot), actions(post, bot),
                   cq_msg=cq.message)
-    return "✅ Post sent!"
+    return sc("✅ Post sent!")
 
 
 @callback("sv")
@@ -181,7 +188,7 @@ async def see_cb(client: Client, cq: CallbackQuery, args: list[str]):
     token, part = args[0], args[1]
     post = await posts.get(token)
     if not post:
-        return "❌ This post no longer exists.", True
+        return sc("❌ This post no longer exists."), True
     channel = await poster.channel_for(post)
     uid = cq.from_user.id
     back = nav(f"ed:{token}")
@@ -190,14 +197,15 @@ async def see_cb(client: Client, cq: CallbackQuery, args: list[str]):
         await ui.show_media(client, uid, post["media_type"], post["file_id"], poster.full_caption(post, channel), kb,
                             cq_msg=cq.message)
     elif part == "c":
-        text = "🔤 <b>Caption preview</b> (with signature):\n\n" + (poster.full_caption(post, channel) or "—")
+        text = sc_html("🔤 <b>Caption preview</b> (with signature):\n\n") + (poster.full_caption(post, channel) or "—")
         await ui.show(client, uid, text, markup([back]), cq_msg=cq.message)
     else:
+        not_set = sc("— not set")
         text = (
-            "⌨️ <b>Buttons preview</b>\n\n"
-            f"💎 Premium: {esc(channel.get('premium_url') or '— not set')}\n"
-            f"📁 Backup: {esc(channel.get('backup_url') or '— not set')}\n"
-            f"🔴 Download: {esc(post.get('download_url') or '— not set')}"
+            sc_html("⌨️ <b>Buttons preview</b>\n\n")
+            + sc("💎 Premium: ") + (esc(channel.get("premium_url")) if channel.get("premium_url") else not_set) + "\n"
+            + sc("📁 Backup: ") + (esc(channel.get("backup_url")) if channel.get("backup_url") else not_set) + "\n"
+            + sc("🔴 Download: ") + (esc(post.get("download_url")) if post.get("download_url") else not_set)
         )
         kb = post_kb.post_markup(channel, post.get("download_url"), extra_rows=[back])
         await ui.show(client, uid, text, kb, cq_msg=cq.message)
@@ -228,10 +236,10 @@ async def edit_media_cb(client: Client, cq: CallbackQuery, args: list[str]):
     if error:
         return error
     if post["status"] == posts.SENT and post["media_type"] == "voice":
-        return "🎙 Telegram can't swap the media of a voice message post. Delete it and send a new post.", True
+        return sc("🎙 Telegram can't swap the media of a voice message post. Delete it and send a new post."), True
     await _prompt(client, cq, post, "ed_media",
-                  "🖼 <b>Send the new media for this post.</b>\n\n"
-                  "Photo, video, GIF, file or audio. The caption and buttons stay the same.")
+                  sc_html("🖼 <b>Send the new media for this post.</b>\n\n"
+                          "Photo, video, GIF, file or audio. The caption and buttons stay the same."))
 
 
 @step("ed_media")
@@ -254,7 +262,7 @@ async def edit_media_step(client: Client, msg: Message, state: dict) -> None:
             return
     post = await posts.update(post["token"], media_type=media_type, file_id=file_id)
     await states.clear(msg.from_user.id)
-    await show_panel(client, msg.chat.id, post, "✅ Media updated.", previous=data.get("msg"))
+    await show_panel(client, msg.chat.id, post, sc("✅ Media updated."), previous=data.get("msg"))
 
 
 @callback("ec")
@@ -262,10 +270,16 @@ async def edit_caption_cb(client: Client, cq: CallbackQuery, args: list[str]):
     post, error = await _editable(args[0])
     if error:
         return error
-    await _prompt(client, cq, post, "ed_caption",
-                  "🔤 <b>Send the new caption for this post.</b>\n"
-                  "The channel signature is added automatically.\n\n"
-                  f"<b>Current caption:</b>\n{post.get('caption_html') or '—'}")
+    await _prompt(
+        client,
+        cq,
+        post,
+        "ed_caption",
+        sc_html("🔤 <b>Send the new caption for this post.</b>\n"
+                "The channel signature is added automatically.\n\n"
+                "<b>Current caption:</b>\n")
+        + (post.get("caption_html") or "—"),
+    )
 
 
 @step("ed_caption")
@@ -276,7 +290,7 @@ async def edit_caption_step(client: Client, msg: Message, state: dict) -> None:
         return
     caption_html = message_html(msg).strip()
     if not caption_html:
-        await _reprompt(client, msg, data, "ed_caption", "✍️ Please send the new caption as text.")
+        await _reprompt(client, msg, data, "ed_caption", sc("✍️ Please send the new caption as text."))
         return
     channel = await poster.channel_for(post)
     if caption_overflow(caption_html, channel.get("signature")):
@@ -291,7 +305,7 @@ async def edit_caption_step(client: Client, msg: Message, state: dict) -> None:
             return
     post = await posts.update(post["token"], caption_html=caption_html)
     await states.clear(msg.from_user.id)
-    await show_panel(client, msg.chat.id, post, "✅ Caption updated.", previous=data.get("msg"))
+    await show_panel(client, msg.chat.id, post, sc("✅ Caption updated."), previous=data.get("msg"))
 
 
 @callback("eb")
@@ -299,11 +313,16 @@ async def edit_buttons_cb(client: Client, cq: CallbackQuery, args: list[str]):
     post, error = await _editable(args[0])
     if error:
         return error
-    await _prompt(client, cq, post, "ed_link",
-                  "⌨️ <b>Send the new Download link for this post.</b>\n\n"
-                  f"Current: {esc(post.get('download_url') or '—')}\n\n"
-                  "💎 Premium and 📁 Backup are refreshed from the channel settings at the same time.",
-                  extra_rows=[[btn("🔄 Only refresh Premium/Backup", "ebr", post["token"])]])
+    await _prompt(
+        client,
+        cq,
+        post,
+        "ed_link",
+        sc_html("⌨️ <b>Send the new Download link for this post.</b>\n\nCurrent: ")
+        + esc(post.get("download_url") or "—")
+        + sc_html("\n\n💎 Premium and 📁 Backup are refreshed from the channel settings at the same time."),
+        extra_rows=[[btn("🔄 Only refresh Premium/Backup", "ebr", post["token"])]],
+    )
 
 
 @step("ed_link")
@@ -314,9 +333,14 @@ async def edit_link_step(client: Client, msg: Message, state: dict) -> None:
         return
     url = normalize_url(msg.text)
     if not url:
-        await _reprompt(client, msg, data, "ed_link",
-                        "❌ That doesn't look like a valid link. Send a URL such as "
-                        "<code>https://t.me/SomeBot?start=abc</code>.")
+        await _reprompt(
+            client,
+            msg,
+            data,
+            "ed_link",
+            sc_html("❌ That doesn't look like a valid link. Send a URL such as "
+                    "<code>https://t.me/SomeBot?start=abc</code>."),
+        )
         return
     updated = {**post, "download_url": url}
     if post["status"] == posts.SENT:
@@ -327,7 +351,7 @@ async def edit_link_step(client: Client, msg: Message, state: dict) -> None:
             return
     post = await posts.update(post["token"], download_url=url)
     await states.clear(msg.from_user.id)
-    await show_panel(client, msg.chat.id, post, "✅ Buttons updated.", previous=data.get("msg"))
+    await show_panel(client, msg.chat.id, post, sc("✅ Buttons updated."), previous=data.get("msg"))
 
 
 @callback("ebr")
@@ -335,10 +359,10 @@ async def refresh_buttons_cb(client: Client, cq: CallbackQuery, args: list[str])
     post, error = await _editable(args[0])
     if error:
         return error
-    note = "✅ Buttons will use the current settings when the post is sent."
+    note = sc("✅ Buttons will use the current settings when the post is sent.")
     if post["status"] == posts.SENT:
         failure = await poster.live_buttons(client, post, await poster.channel_for(post))
-        note = failure or "✅ Premium/Backup buttons refreshed on the channel post."
+        note = failure or sc("✅ Premium/Backup buttons refreshed on the channel post.")
     await show_panel(client, cq.from_user.id, await posts.get(post["token"]), note, cq_msg=cq.message)
 
 
@@ -350,13 +374,19 @@ async def schedule_delete_cb(client: Client, cq: CallbackQuery, args: list[str])
     current = ""
     extra = []
     if post.get("delete_at") or post.get("delete_delay"):
-        when = fmt(post["delete_at"]) if post.get("delete_at") else "after sending (copied delay)"
-        current = f"\n\n🗑 Current deletion: <b>{when}</b>"
-        extra = [[btn("❌ Remove deletion schedule", "sdx", post["token"])]]
-    await _prompt(client, cq, post, "ed_delete",
-                  "🗑 <b>Schedule deletion</b>\n\n" + screens.date_prompt("when this post should be deleted",
-                                                                         now_local_str()) + current,
-                  extra_rows=extra)
+        when = fmt(post["delete_at"]) if post.get("delete_at") else sc("after sending (copied delay)")
+        current = sc_html("\n\n🗑 Current deletion: ") + f"<b>{when}</b>"
+        extra = [[btn("❌ Remove deletion schedule", "sdx", post["token"], style=ButtonStyle.DANGER)]]
+    await _prompt(
+        client,
+        cq,
+        post,
+        "ed_delete",
+        sc_html("🗑 <b>Schedule deletion</b>\n\n")
+        + screens.date_prompt("when this post should be deleted", now_local_str())
+        + current,
+        extra_rows=extra,
+    )
 
 
 @step("ed_delete")
@@ -367,20 +397,35 @@ async def schedule_delete_step(client: Client, msg: Message, state: dict) -> Non
         return
     when = parse_local(msg.text or "")
     if when is None:
-        await _reprompt(client, msg, data, "ed_delete",
-                        "❌ Invalid format. Use <code>DD/MM/YYYY HH:MM</code>, e.g. <code>25/12/2026 18:30</code>.")
+        await _reprompt(
+            client,
+            msg,
+            data,
+            "ed_delete",
+            sc_html("❌ Invalid format. Use <code>DD/MM/YYYY HH:MM</code>, e.g. <code>25/12/2026 18:30</code>."),
+        )
         return
     if when <= now_utc():
-        await _reprompt(client, msg, data, "ed_delete", "❌ That time is in the past. Please send a future time.")
+        await _reprompt(client, msg, data, "ed_delete", sc("❌ That time is in the past. Please send a future time."))
         return
     if post["status"] == posts.SCHEDULED and post.get("send_at") and when <= post["send_at"]:
-        await _reprompt(client, msg, data, "ed_delete",
-                        f"❌ The deletion time must be after the sending time ({fmt(post['send_at'])}).")
+        await _reprompt(
+            client,
+            msg,
+            data,
+            "ed_delete",
+            sc(f"❌ The deletion time must be after the sending time ({fmt(post['send_at'])})."),
+        )
         return
     post = await posts.update(post["token"], delete_at=when, delete_delay=None)
     await states.clear(msg.from_user.id)
-    await show_panel(client, msg.chat.id, post, f"🗑 The post will be deleted on <b>{fmt(when)}</b>.",
-                     previous=data.get("msg"))
+    await show_panel(
+        client,
+        msg.chat.id,
+        post,
+        sc_html(f"🗑 The post will be deleted on <b>{fmt(when)}</b>."),
+        previous=data.get("msg"),
+    )
 
 
 @callback("sdx")
@@ -389,4 +434,4 @@ async def remove_delete_cb(client: Client, cq: CallbackQuery, args: list[str]):
     if error:
         return error
     post = await posts.update(post["token"], delete_at=None, delete_delay=None)
-    await show_panel(client, cq.from_user.id, post, "✅ Deletion schedule removed.", cq_msg=cq.message)
+    await show_panel(client, cq.from_user.id, post, sc("✅ Deletion schedule removed."), cq_msg=cq.message)

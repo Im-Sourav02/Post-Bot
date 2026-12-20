@@ -1,4 +1,4 @@
-﻿"""Dispatch callback queries by prefix and user input by conversation step."""
+"""Dispatch callback queries by prefix and user input by conversation step."""
 import logging
 import time
 from typing import Awaitable, Callable
@@ -11,7 +11,7 @@ from bot.db import states
 from bot.keyboards import main_menu
 from bot.services import ui
 from bot.services.errors import friendly
-from bot.services.formatting import html_to_plain
+from bot.services.formatting import html_to_plain, sc
 from bot.services.poster import PostError
 
 log = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ STEPS: dict[str, StepFn] = {}
 KEEP_STATE = {"noop", "al"}
 
 ALERTS = {
-    "ns": "This post hasn't been sent to the channel yet, so there is no message link to share.",
+    "ns": sc("This post hasn't been sent to the channel yet, so there is no message link to share."),
 }
 
 _seen_albums: dict[str, float] = {}
@@ -60,7 +60,7 @@ async def on_callback(client: Client, cq: CallbackQuery) -> None:
     parts = (cq.data or "").split(":")
     fn = CALLBACKS.get(parts[0])
     if fn is None or cq.message is None:
-        await _answer(cq, ("This button is no longer valid. Use /start.", True))
+        await _answer(cq, (sc("This button is no longer valid. Use /start."), True))
         return
     if parts[0] not in KEEP_STATE:
         await states.clear(cq.from_user.id)
@@ -69,13 +69,13 @@ async def on_callback(client: Client, cq: CallbackQuery) -> None:
     except PostError as e:
         result = (html_to_plain(e.text), True)
     except (ValueError, IndexError):
-        result = ("This button is no longer valid. Use /start.", True)
+        result = (sc("This button is no longer valid. Use /start."), True)
     except RPCError as e:
         log.warning("Callback %s failed: %s", parts[0], getattr(e, "ID", e))
         result = (friendly(e), True)
     except Exception:
         log.exception("Callback %s crashed", parts[0])
-        result = ("⚠️ Something went wrong. Please try again.", True)
+        result = (sc("⚠️ Something went wrong. Please try again."), True)
     await _answer(cq, result)
 
 
@@ -105,12 +105,12 @@ async def on_message(client: Client, msg: Message) -> None:
     if not first_of_album(msg.media_group_id):
         return
     if msg.text and msg.text.startswith("/"):
-        await msg.reply("❓ Unknown command. Send /help to see what I can do.")
+        await msg.reply(sc("❓ Unknown command. Send /help to see what I can do."))
         return
     state = await states.get(msg.from_user.id)
     handler = STEPS.get(state["step"]) if state else None
     if handler is None:
-        hint = "Tap ✈️ New Post first, then send your media." if msg.media else "Use the buttons below 👇"
+        hint = sc("Tap ✈️ New Post first, then send your media." if msg.media else "Use the buttons below 👇")
         await ui.respond(client, msg.chat.id, hint, main_menu())
         return
     try:
@@ -122,4 +122,4 @@ async def on_message(client: Client, msg: Message) -> None:
         await msg.reply(friendly(e))
     except Exception:
         log.exception("Step %s crashed", state["step"])
-        await msg.reply("⚠️ Something went wrong. Please try again.")
+        await msg.reply(sc("⚠️ Something went wrong. Please try again."))

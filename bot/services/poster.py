@@ -9,7 +9,7 @@ from bot.db import channels, posts
 from bot.keyboards.posts import post_markup
 from bot.services import media
 from bot.services.errors import friendly, is_message_gone, is_not_modified
-from bot.services.formatting import caption_overflow, compose_caption, too_long_text
+from bot.services.formatting import caption_overflow, compose_caption, sc, too_long_text
 from bot.services.timeutil import now_utc
 
 log = logging.getLogger(__name__)
@@ -30,7 +30,7 @@ def full_caption(post: dict, channel: dict) -> str:
 async def channel_for(post: dict) -> dict:
     channel = await channels.get(post["channel_id"])
     if not channel:
-        raise PostError("📢 This post's channel was removed from the bot.")
+        raise PostError(sc("📢 This post's channel was removed from the bot."))
     return channel
 
 
@@ -59,7 +59,7 @@ async def send_now(client: Client, token: str, from_status: str = posts.DRAFT) -
     """Claim and publish a post right away. Returns (post, None) or (None, error text)."""
     post = await posts.claim(token, from_status, posts.SENDING)
     if not post:
-        return None, "ℹ️ This post was already sent or is no longer available."
+        return None, sc("ℹ️ This post was already sent or is no longer available.")
     try:
         return await publish(client, post), None
     except PostError as e:
@@ -83,7 +83,7 @@ async def _live(post: dict, action) -> str | None:
             return None
         if is_message_gone(e):
             await posts.update(post["token"], status=posts.DELETED, delete_at=None)
-            return "🗑 The channel post no longer exists (it was deleted), so the post was marked as deleted."
+            return sc("🗑 The channel post no longer exists (it was deleted), so the post was marked as deleted.")
         log.warning("Live edit of post %s failed: %s", post["token"], getattr(e, "ID", e))
         return friendly(e)
 
@@ -107,8 +107,8 @@ async def live_buttons(client: Client, post: dict, channel: dict) -> str | None:
 async def live_media(client: Client, post: dict, channel: dict, media_type: str, file_id: str) -> str | None:
     new_media = media.input_media(media_type, file_id, full_caption(post, channel))
     if new_media is None or post.get("media_type") == "voice":
-        return ("🎙 Telegram can't swap voice messages in an existing post. "
-                "Delete the post and send a new one instead.")
+        return sc("🎙 Telegram can't swap voice messages in an existing post. "
+                  "Delete the post and send a new one instead.")
 
     async def _edit():
         await client.edit_message_media(

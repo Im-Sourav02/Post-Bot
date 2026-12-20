@@ -1,17 +1,17 @@
 """Texts for screens that are shown from several places."""
 from bot import config
-from bot.services.formatting import esc
+from bot.services.formatting import esc, sc, sc_html
 from bot.services.links import message_link, share_link
 from bot.services.timeutil import fmt
 
-WELCOME = (
+WELCOME = sc_html(
     "Hey {username}, 👋 Welcome to the <b>Infinix Syndicate Post Bot!</b>\n\n"
     "I'm a Post Bot built exclusively for Infinix Syndicate, designed to help you share your posts "
     "quickly and easily.\n\n"
     'Tap "New Post" below to get started and send your post.'
 )
 
-DATE_PROMPT = (
+DATE_PROMPT = sc_html(
     "🕒 Send the date and time {what} in this format:\n"
     "<code>DD/MM/YYYY HH:MM</code>\n\n"
     "🌍 Timezone: <b>{tz}</b>\n"
@@ -20,60 +20,67 @@ DATE_PROMPT = (
 
 
 def date_prompt(what: str, now: str) -> str:
-    return DATE_PROMPT.format(what=what, tz=config.TIMEZONE, now=now)
+    return DATE_PROMPT.format(what=sc_html(what), tz=esc(config.TIMEZONE), now=now)
 
 
 def status_line(post: dict) -> str:
     status = post.get("status")
     if status == "sent":
-        return f"✅ Sent on {fmt(post.get('sent_at'))}"
+        return sc(f"✅ Sent on {fmt(post.get('sent_at'))}")
     if status == "scheduled":
-        return f"🗓 Scheduled for {fmt(post.get('send_at'))}"
+        return sc(f"🗓 Scheduled for {fmt(post.get('send_at'))}")
     if status == "deleted":
-        return "🗑 Deleted"
+        return sc("🗑 Deleted")
     if status == "cancelled":
-        return "❌ Cancelled" + (f" ({esc(post['last_error'])})" if post.get("last_error") else "")
+        return sc("❌ Cancelled") + (f" ({esc(post['last_error'])})" if post.get("last_error") else "")
     if status in ("sending", "deleting"):
-        return "⏳ In progress..."
-    return "📝 Draft"
+        return sc("⏳ In progress...")
+    return sc("📝 Draft")
 
 
 def post_sent(post: dict, channel: dict | None, bot_username: str, header: str | None = None) -> str:
-    title = esc(channel["title"]) if channel else "removed channel"
+    title = esc(channel["title"]) if channel else sc("removed channel")
     if header is None:
         if post.get("status") == "scheduled":
-            header = (f"🗓 <b>Post scheduled!</b>\n📢 {title} • {fmt(post.get('send_at'))} "
-                      f"({esc(config.TIMEZONE)})")
+            header = (
+                sc_html("🗓 <b>Post scheduled!</b>\n📢 ")
+                + f"{title} • {fmt(post.get('send_at'))} ({esc(config.TIMEZONE)})"
+            )
         else:
-            header = f"✅ <b>Post sent to channel!</b>\n📢 {title}"
+            header = sc_html("✅ <b>Post sent to channel!</b>\n📢 ") + title
     lines = [header]
     if post.get("delete_at"):
-        lines.append(f"🗑 Will be deleted on {fmt(post['delete_at'])}")
+        lines.append(sc(f"🗑 Will be deleted on {fmt(post['delete_at'])}"))
     elif post.get("delete_delay"):
-        lines.append(f"🗑 Will be deleted {_duration(post['delete_delay'])} after sending")
+        lines.append(sc(f"🗑 Will be deleted {_duration(post['delete_delay'])} after sending"))
     link = share_link(bot_username, post["token"]).removeprefix("https://")
     lines.append(
-        "\n• Press 'Resend post' to send this post to other channels\n"
-        "• Press 'Resend identical post' to send it to other channels with the same settings "
-        "(sending schedule and/or deletion schedule)\n"
-        f"• Through this link you can make other users use this post: {link}"
+        sc_html(
+            "\n• Press 'Share / Repost' to share or repost this post inline to any chat or channel\n"
+            "• Press 'Resend to Channel' to send this post to another managed channel\n"
+            "• Press 'Resend identical post' to send it to other channels with the same settings "
+            "(sending schedule and/or deletion schedule)\n"
+            "• Through this link you can make other users use this post: "
+        ) + link
     )
     return "\n".join(lines)
 
 
 def edit_panel(post: dict, channel: dict | None, bot_username: str) -> str:
     link = message_link(channel, post.get("message_id")) if post.get("status") == "sent" else None
+    title = esc(channel["title"]) if channel else sc("removed channel")
+    s_link = share_link(bot_username, post["token"]).removeprefix("https://")
     lines = [
-        "📩 <b>Select what you want to edit</b>\n",
-        f"📢 Channel: {esc(channel['title']) if channel else 'removed channel'}",
-        f"📌 Status: {status_line(post)}",
+        sc_html("📩 <b>Select what you want to edit</b>\n"),
+        sc_html("📢 Channel: ") + title,
+        sc_html("📌 Status: ") + status_line(post),
     ]
     if post.get("delete_at") and post.get("status") in ("sent", "scheduled"):
-        lines.append(f"🗑 Deletion: {fmt(post['delete_at'])}")
+        lines.append(sc(f"🗑 Deletion: {fmt(post['delete_at'])}"))
     lines += [
         "",
-        f"<b>Share link:</b> {share_link(bot_username, post['token']).removeprefix('https://')}",
-        f"<b>Message link:</b> {link or '— (not sent yet)'}",
+        sc_html("<b>Share link:</b> ") + s_link,
+        sc_html("<b>Message link:</b> ") + (link or sc("— (not sent yet)")),
     ]
     return "\n".join(lines)
 
